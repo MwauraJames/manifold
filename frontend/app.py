@@ -30,6 +30,7 @@ def page() -> None:
     try:
         subjects = api_client.list_subjects()
         documents = api_client.list_documents()
+        _hydrate_preferences(subjects)
     except ApiError as exc:
         if exc.status_code == 401:
             # Token expired and the refresh failed: back to the login screen.
@@ -40,6 +41,7 @@ def page() -> None:
         render_sidebar(user, [], [])
         st.error(exc.message)
         return
+    
 
     # Make sure the selected subject still exists (it may have been deleted).
     names = [s.name for s in subjects]
@@ -74,6 +76,47 @@ def page() -> None:
         render_documents_panel(subject_name, subject_docs)
     render_chat(subject_name, subject_docs)
 
+def _hydrate_preferences(subjects: list) -> None:
+    """Restore saved model, subject, and active chat from MongoDB once per session."""
+    if st.session_state.get("prefs_loaded"):
+        return
+    st.session_state["prefs_loaded"] = True
+
+    try:
+        prefs = api_client.get_preferences()
+    except ApiError as exc:
+        if exc.status_code == 401:
+            raise
+        return
+
+    state.record_saved_preferences(
+        preferred_model=prefs.preferred_model,
+        last_subject=prefs.last_subject,
+        last_chat_id=prefs.last_chat_id,
+    )
+
+    if prefs.preferred_model:
+        st.session_state["model_id"] = prefs.preferred_model
+
+    names = [s.name for s in subjects]
+    if prefs.last_subject and prefs.last_subject in names:
+        st.session_state["subject"] = prefs.last_subject
+        st.session_state["chat_subject"] = prefs.last_subject
+
+        if prefs.last_chat_id:
+            try:
+                chats = api_client.list_chats(prefs.last_subject)
+                match = next((c for c in chats if c.chat_id == prefs.last_chat_id), None)
+                if match:
+                    messages = api_client.get_chat_messages(match.chat_id)
+                    state.new_view()
+                    st.session_state["chat_id"] = match.chat_id
+                    st.session_state["chat_doc_id"] = match.doc_id
+                    st.session_state["scope_doc"] = match.doc_id or state.ALL_DOCS
+                    st.session_state["chat_messages"] = messages
+            except ApiError as exc:
+                if exc.status_code == 401:
+                    raise
 
 # Save (or delete) the login cookie when the run ends. page() returns instead of
 # calling st.stop(): after st.stop() Streamlit refuses any further st.* call, so
@@ -85,3 +128,4 @@ except RerunException:
     raise
 else:
     session_store.flush()
+
