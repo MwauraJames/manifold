@@ -121,6 +121,15 @@ class ModelList:
     default_model: str | None = None
     models: list[ModelOption] = field(default_factory=list)
 
+_UNSET = object()
+
+
+@dataclass
+class UserPreferences:
+    preferred_model: str | None = None
+    last_subject: str | None = None
+    last_chat_id: str | None = None
+
 
 # ------------------------------------------------------------------- tokens
 #
@@ -383,6 +392,46 @@ def list_models() -> ModelList:
         default = default.get("id")
     return ModelList(default_model=default if isinstance(default, str) else None, models=options)
 
+# ---------------------------------------------------------------- preferences
+
+
+def get_preferences() -> UserPreferences:
+    response = _request("GET", "/preferences", retry_connection=True)
+    payload = _json_or_error(response)
+    return UserPreferences(
+        preferred_model=payload.get("preferred_model"),
+        last_subject=payload.get("last_subject"),
+        last_chat_id=payload.get("last_chat_id"),
+    )
+
+
+def update_preferences(
+    *,
+    preferred_model: Any = _UNSET,
+    last_subject: Any = _UNSET,
+    last_chat_id: Any = _UNSET,
+) -> UserPreferences:
+    payload: dict[str, Any] = {}
+    if preferred_model is not _UNSET:
+        payload["preferred_model"] = preferred_model
+    if last_subject is not _UNSET:
+        payload["last_subject"] = last_subject
+    if last_chat_id is not _UNSET:
+        payload["last_chat_id"] = last_chat_id
+    if not payload:
+        return UserPreferences()
+    response = _request(
+        "PATCH",
+        "/preferences",
+        json=payload,
+        timeout=(CONNECT_TIMEOUT, 5),
+    )
+    data = _json_or_error(response)
+    return UserPreferences(
+        preferred_model=data.get("preferred_model"),
+        last_subject=data.get("last_subject"),
+        last_chat_id=data.get("last_chat_id"),
+    )
 
 # ------------------------------------------------------------------ documents
 
