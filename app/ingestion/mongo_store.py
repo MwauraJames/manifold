@@ -68,6 +68,7 @@ class MongoStore:
         self.chats = self.db["chats"]
         self.messages = self.db["messages"]
         self.subjects = self.db["subjects"]
+        self.user_preferences = self.db["user_preferences"]
 
         self._ensure_indexes()
 
@@ -81,6 +82,8 @@ class MongoStore:
 
         self.messages.create_index([("chat_id", ASCENDING), ("created_at", ASCENDING)])
         self.messages.create_index([("chat_id", ASCENDING), ("_id", ASCENDING)])
+
+        self.user_preferences.create_index([("user_id", ASCENDING)], unique=True)
 
         # Unique index per (user_id, name) on subjects
         self.subjects.create_index(
@@ -413,6 +416,10 @@ class MongoStore:
         """Deletes a chat session and all of its messages."""
         res = self.chats.delete_one({"chat_id": chat_id})
         self.messages.delete_many({"chat_id": chat_id})
+        self.user_preferences.update_many(
+            {"last_chat_id": chat_id},
+            {"$set": {"last_chat_id": None, "updated_at": datetime.now(timezone.utc)}},
+        )
         return res.deleted_count > 0
 
     def delete_subject(self, user_id: str, subject: str) -> dict:
@@ -460,6 +467,16 @@ class MongoStore:
 
         # 3. Delete the subject record itself from `subjects`
         subj_res = self.subjects.delete_one({"user_id": user_id, "name": subject})
+        self.user_preferences.update_one(
+            {"user_id": user_id, "last_subject": subject},
+            {
+                "$set": {
+                    "last_subject": None,
+                    "last_chat_id": None,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
 
         return {
             "deleted_subject": subj_res.deleted_count,
@@ -1156,3 +1173,34 @@ class MongoStore:
         if updates:
             updates["updated_at"] = datetime.now(timezone.utc)
             self.chats.update_one({"chat_id": chat_id}, {"$set": updates})
+
+
+    # ---------------- User Preferences ----------------
+
+    _PREF_FIELDS = ("preferred_model", "last_subject", "last_chat_id")
+
+    def get_user_preferences(self, user_id: str) -> dict:
+        """Return saved cross-device UI preferences for a user."""
+        doc = self.user_preferences.find_one({"user_id": user_id}, {"_id": 0}) or {}
+        return {
+            "preferred_model": doc.get("preferred_model"),
+            "last_subject": doc.get("last_subject"),
+            "last_chat_id": doc.get("last_chat_id"),
+        }
+
+    def update_user_preferences(self, user_id: str, updates: dict) -> dict:
+        """Partially update user preferences (explicit None clears a field; omitted keys stay untouched)."""
+        clean = {k: v for k, v in updates.items() if k in self._PREF_FIELDS}
+        if not clean:
+            return self.get_user_preferences(user_id)
+
+        now = datetime.now(timezone.utc)
+        self.user_preferences.update_one(
+            {"user_id": user_id},
+            {
+                "$set": {**clean, "updated_at": now},
+                "$setOnInsert": {"user_id": user_id, "created_at": now},
+            },
+            upsert=True,
+        )
+        return self.get_user_preferences(user_id)
