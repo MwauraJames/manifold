@@ -60,3 +60,8 @@ class NewChatRequest(BaseModel):
     subject: Optional[str] = None
     doc_id: Optional[str] = None
     title: Optional[str] = None
+
+class UserPreferencesUpdate(BaseModel):
+    preferred_model: Optional[str] = None
+    last_subject: Optional[str] = None
+    last_chat_id: Optional[str] = None
