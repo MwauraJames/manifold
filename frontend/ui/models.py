@@ -6,6 +6,7 @@ import streamlit as st
 
 from core import api_client
 from core.api_client import ApiError, ModelList
+from ui import state
 
 MODELS_TTL_S = 300  # re-check the server's model list every 5 minutes
 
@@ -19,11 +20,17 @@ def load_models() -> ModelList:
     try:
         models = api_client.list_models()
     except ApiError:
-        # Keep showing the last good list if a refresh fails.
         models = cached if cached is not None else ModelList()
     st.session_state["_models"] = models
     st.session_state["_models_at"] = time.time()
     return models
+
+
+def _on_model_change() -> None:
+    chosen = st.session_state.get("model_id")
+    if chosen:
+        st.session_state["preferred_model"] = chosen
+        state.save_preferences(preferred_model=chosen)
 
 
 def render_model_picker() -> None:
@@ -33,8 +40,18 @@ def render_model_picker() -> None:
         return
     ids = [m.id for m in models.models]
     labels = {m.id: m.name for m in models.models}
+
     if st.session_state.get("model_id") not in ids:
-        st.session_state["model_id"] = models.default_model if models.default_model in ids else ids[0]
+        preferred = st.session_state.get("preferred_model")
+        if preferred in ids:
+            st.session_state["model_id"] = preferred
+        else:
+            st.session_state["model_id"] = (
+                models.default_model if models.default_model in ids else ids[0]
+            )
+
+    st.session_state["preferred_model"] = st.session_state["model_id"]
+
     st.selectbox(
         "Model",
         ids,
@@ -42,4 +59,5 @@ def render_model_picker() -> None:
         key="model_id",
         label_visibility="collapsed",
         help="Which model writes the answers",
+        on_change=_on_model_change,
     )

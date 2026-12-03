@@ -14,11 +14,20 @@ from ui import state
 # Callbacks run before the script reruns, so they can safely change widget state.
 
 
+def _new_chat() -> None:
+    state.reset_chat()
+    state.save_preferences(
+        last_subject=st.session_state.get("subject"),
+        last_chat_id=None,
+    )
+
+
 def _select_subject(name: str) -> None:
     st.session_state["subject"] = name
     st.session_state["chat_subject"] = name
     st.session_state["docs_panel"] = None  # let the panel decide again for this subject
     state.reset_chat()
+    state.save_preferences(last_subject=name, last_chat_id=None)
 
 
 def _select_chat(chat: ChatSummary, subject: str) -> None:
@@ -30,8 +39,10 @@ def _select_chat(chat: ChatSummary, subject: str) -> None:
     state.new_view()
     st.session_state["chat_id"] = chat.chat_id
     st.session_state["chat_doc_id"] = chat.doc_id
+    st.session_state["scope_doc"] = chat.doc_id or state.ALL_DOCS
     st.session_state["chat_messages"] = messages
     st.session_state["chat_subject"] = subject
+    state.save_preferences(last_subject=subject, last_chat_id=chat.chat_id)
 
 
 def _delete_chat(chat_id: str) -> None:
@@ -43,8 +54,8 @@ def _delete_chat(chat_id: str) -> None:
             return
     if st.session_state.get("chat_id") == chat_id:
         state.reset_chat()
+        state.save_preferences(last_chat_id=None)
     st.session_state["flash"] = "Chat deleted."
-
 
 def _logout() -> None:
     state.reset_all()
@@ -81,6 +92,7 @@ def new_subject_dialog(existing_names: list[str]) -> None:
         st.session_state["chat_subject"] = record.name
         st.session_state["docs_panel"] = True  # the next step is uploading notes
         state.reset_chat()
+        state.save_preferences(last_subject=record.name, last_chat_id=None)
         st.rerun()
 
 
@@ -110,6 +122,7 @@ def delete_subject_dialog(subject_name: str) -> None:
         st.session_state["subject"] = None
         st.session_state["chat_subject"] = None
         state.reset_chat()
+        state.record_saved_preferences(last_subject=None, last_chat_id=None)
         st.rerun()
 
 
@@ -136,7 +149,7 @@ def render_sidebar(
             icon=":material/edit_square:",
             key="new_chat",
             use_container_width=True,
-            on_click=state.reset_chat,
+            on_click=_new_chat,
         )
 
         # ---- subjects

@@ -117,7 +117,8 @@ BASE_CSS = """
 
 /* pin the docked composer & stop bar to the viewport bottom when scrolling up */
 .stMainBlockContainer > [data-testid="stVerticalBlock"] > div:has(.st-key-composer_docked),
-.stMainBlockContainer > [data-testid="stVerticalBlock"] > div:has(.st-key-stopbar) {
+/* pin ONLY the docked composer to the viewport bottom when scrolling up */
+.stMainBlockContainer > [data-testid="stVerticalBlock"] > div:has(.st-key-composer_docked) {
   position: sticky !important;
   bottom: 0 !important;
   z-index: 60;
@@ -127,6 +128,10 @@ BASE_CSS = """
     var(--background-color) 78%,
     transparent 100%
   );
+}
+.st-key-composer_docked {
+  margin-top: .5rem;
+}
 }
 .st-key-composer_docked {
   margin-top: .5rem;
@@ -191,13 +196,22 @@ BASE_CSS = """
 }
 
 /* ---------- stop bar during streaming ---------- */
+[data-testid="stVerticalBlock"] > div:has(> .st-key-stopbar) {
+  position: sticky !important;
+  bottom: 1rem !important;
+  z-index: 60;
+}
 .st-key-stopbar {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 60;
   max-width: 46rem;
-  margin: 0 auto;
+  margin: 1rem auto 0;
   background: var(--secondary-background-color, #1e1f20);
   border: 1px solid rgba(128,128,128,.28);
   border-radius: 999px;
   padding: .35rem .45rem .35rem 1.3rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
 }
 .st-key-stopbar p { margin: 0; opacity: .75; font-size: .9rem; }
 

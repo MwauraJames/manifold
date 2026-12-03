@@ -20,11 +20,20 @@ SUGGESTIONS = [
     "Quiz me on this material",
     "List the action items and deadlines",
 ]
-
 _PROTECTED_SPAN_RE = re.compile(
     r"(```[\s\S]*?```|\$\$[\s\S]*?\$\$|`[^`\n]+`|\$[^$\n]+\$)"
 )
 _CITE_BRACKET_RE = re.compile(r"\[(\d{1,2})\]")
+
+_CODE_SPAN_RE = re.compile(r"(```[\s\S]*?```|`[^`\n]+`)")
+_DISPLAY_BRACKET_MATH_RE = re.compile(r"\\\[([\s\S]*?)\\\]")
+_INLINE_PAREN_MATH_RE = re.compile(r"\\\((.+?)\\\)")
+_BARE_SINGLELINE_MATH_RE = re.compile(
+    r"(?m)^[ \t]*\[([^\n]*\\[a-zA-Z]+[^\n]*?)\][ \t]*((?:\[\d{1,2}\][ \t]*)*)$"
+)
+_BARE_MULTILINE_MATH_RE = re.compile(
+    r"(?m)^[ \t]*\[[ \t]*\n((?:(?!\n\n)[\s\S])*?\\[a-zA-Z]+(?:(?!\n\n)[\s\S])*?)\n[ \t]*\][ \t]*$"
+)
 
 
 def _model_label(model_id: str | None) -> str | None:
@@ -45,12 +54,50 @@ def _extract_citations(snap: JobSnapshot) -> list[dict]:
     return list(cites) if cites else []
 
 
+def _format_display_math(expr: str, trailing_cites: str = "") -> str:
+    body = expr.strip()
+    suffix = f" {trailing_cites.strip()}" if trailing_cites.strip() else ""
+    return f"\n\n$$\n{body}\n$${suffix}\n\n"
+
+
+def _normalize_latex_delimiters(text: str) -> str:
+    """Convert \\[...\\], \\(...\\), and bare [ ... ] LaTeX blocks into KaTeX $$...$$ / $...$."""
+    if not text or "\\" not in text:
+        return text
+
+    parts = _CODE_SPAN_RE.split(text)
+    for i in range(0, len(parts), 2):
+        seg = parts[i]
+        seg = _DISPLAY_BRACKET_MATH_RE.sub(
+            lambda m: _format_display_math(m.group(1)),
+            seg,
+        )
+        seg = _BARE_MULTILINE_MATH_RE.sub(
+            lambda m: _format_display_math(m.group(1)),
+            seg,
+        )
+        seg = _BARE_SINGLELINE_MATH_RE.sub(
+            lambda m: _format_display_math(m.group(1), m.group(2)),
+            seg,
+        )
+        seg = _INLINE_PAREN_MATH_RE.sub(
+            lambda m: f"${m.group(1).strip()}$",
+            seg,
+        )
+        parts[i] = seg
+    return "".join(parts)
+
+
 def _decorate_inline_citations(
     text: str,
     citations: list[dict] | None,
     doc_names: dict[str, str] | None = None,
 ) -> str:
-    if not text or not citations:
+    if not text:
+        return text
+
+    text = _normalize_latex_delimiters(text)
+    if not citations:
         return text
 
     cite_map: dict[int, dict] = {}
@@ -184,6 +231,23 @@ def _commit(job: StreamJob, snap: JobSnapshot) -> None:
     committed_doc_id = snap.meta.get("doc_id") if "doc_id" in snap.meta else job.doc_id
     st.session_state["chat_doc_id"] = committed_doc_id
 
+    resolved_model = (
+        job.model
+        or snap.meta.get("model")
+        or st.session_state.get("preferred_model")
+    )
+    if resolved_model:
+        st.session_state["preferred_model"] = resolved_model
+
+    if chat_id:
+        pref_updates = {
+            "last_subject": job.subject,
+            "last_chat_id": chat_id,
+        }
+        if resolved_model:
+            pref_updates["preferred_model"] = resolved_model
+        state.record_saved_preferences(**pref_updates)
+
 
 def _reconcile_job(subject: str) -> StreamJob | None:
     job = st.session_state.get("stream_job")
@@ -213,15 +277,17 @@ def _start_job(kind: str, prompt: str, subject: str, doc_id: str | None) -> bool
         st.error(exc.message)
         return False
 
+    selected_model = st.session_state.get("model_id") or st.session_state.get("preferred_model")
     job = StreamJob(
         kind=kind,
         prompt=prompt,
         subject=subject,
         doc_id=doc_id,
         chat_id=st.session_state.get("chat_id"),
-        model=st.session_state.get("model_id"),
+        model=selected_model,
         view_id=st.session_state["chat_view_id"],
     )
+
     job.start(api_client.current_access_token())
     st.session_state["stream_job"] = job
     return True
