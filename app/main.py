@@ -7,8 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from dependencies import logger, settings
 from pipelines.worker import ingestion_worker
-from routers import auth, chats, documents, subjects
-
+from routers import auth, chats, documents, preferences, subjects
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,3 +52,4 @@ app.include_router(auth.router)
 app.include_router(subjects.router)
 app.include_router(documents.router)
 app.include_router(chats.router)
+app.include_router(preferences.router)
