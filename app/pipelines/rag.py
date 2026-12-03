@@ -77,7 +77,21 @@ def _attach_run_metadata(
         if body.subject:
             rt.tags.append(f"subject:{body.subject}")
 
-
+def _sync_active_preferences(
+    user_id: str,
+    subject: Optional[str],
+    chat_id: str,
+    model: Optional[str],
+) -> None:
+    updates: dict = {"last_chat_id": chat_id}
+    if subject:
+        updates["last_subject"] = subject
+    if model:
+        updates["preferred_model"] = model
+    try:
+        mongo.update_user_preferences(user_id, updates)
+    except Exception as exc:
+        logger.warning("[Preferences] Failed to sync active chat state: %s", exc)
 def _build_numbered_context(
     raw_sources: list[dict],
     retrieval_mode: str,
@@ -318,6 +332,7 @@ def response_pipeline(
 
     mongo.add_message(chat_id, user_id, "user", body.query)
     mongo.add_message(chat_id, user_id, "assistant", answer, citations=citations)
+    _sync_active_preferences(user_id, body.subject, chat_id, target_model)
     schedule_rolling_memory_update(mongo=mongo, chat_id=chat_id)
 
     return {
@@ -401,6 +416,7 @@ def stream_response_pipeline(
 
     mongo.add_message(chat_id, user_id, "user", body.query)
     mongo.add_message(chat_id, user_id, "assistant", full_answer, citations=citations)
+    _sync_active_preferences(user_id, body.subject, chat_id, target_model)
 
     # Trigger before yielding `done` so the thread starts even if the client disconnects immediately
     schedule_rolling_memory_update(mongo=mongo, chat_id=chat_id)
