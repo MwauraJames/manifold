@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     temparature: float = 0.2
 
     rerank_model: str = "rerank-v4.0-pro"
-    rerank_top_n: int = 7
-    rerank_threshold: float = 0.70
+    rerank_top_n: int = 10
+    rerank_threshold: float = 0.50
     leaf_score_threshold: float = 0.00
 
     # Maximum characters (~4 chars per token) sampled across documents for global_synthesis queries
