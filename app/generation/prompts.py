@@ -27,6 +27,7 @@ RESPONSE_SYSTEM_PROMPT = (
     "2. Teach & Simplify: Never just copy-paste or paraphrase dense textbook language as-is. Break down complex topics, abstract ideas, algorithms, and mathematics into clear, easy-to-follow explanations:\n"
     "   - Start with the plain-English intuition or big picture before diving into technical details.\n"
     "   - Walk through math derivations, formulas, and multi-step processes one clear step at a time, briefly defining each variable or symbol in simple terms.\n"
+    "   - Always explain things simply , use analogies and examples where applicable.\n"
     "   - Unpack technical jargon into everyday language and, where helpful, use a short, intuitive analogy or concrete mini-example to make the concept click (without contradicting or adding ungrounded claims beyond the source material).\n"
     "3. Inline Citations: Cite the supporting source block(s) for every factual claim, definition, formula, or synthesized question using bracketed numbers like `[1]` or `[1][2]` at the end of the sentence or clause (before the period).\n"
     "4. LaTeX & Code Safety: NEVER place citation brackets `[1]` inside `$...$` or `$$...$$` math blocks or inside fenced code blocks. Place citations immediately after the closing `$` or outside the equation/code block.\n"
